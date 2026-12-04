@@ -91,13 +91,10 @@
     const summary = () => { $('.wsum', wiz).innerHTML = [['Service', data.service], ['Property', data.property], ['When', data.urgency]].filter(r => r[1]).map(([a, b]) => `<span><small>${a}</small>${b}</span>`).join(''); };
     const msg = () => {
       const f = Object.fromEntries(new FormData($('form', wiz)).entries());
-      return `Hi Kiely Roofing, I'd like a free quote.\n\nService: ${data.service || '-'}\nProperty: ${data.property || '-'}\nWhen: ${data.urgency || '-'}\nName: ${f.name || '-'}\nPhone: ${f.phone}\nEircode: ${(f.eircode || '').toUpperCase()}\nArea: ${f.town || '-'}\n${f.details ? 'Details: ' + f.details + '\n' : ''}`;
+      return `Hi Kiely Roofing, I'd like a free quote.\n\nService: ${data.service || '-'}\nProperty: ${data.property || '-'}\nWhen: ${data.urgency || '-'}\nName: ${f.name || '-'}\nPhone: ${tel || f.phone}\nEircode: ${(f.eircode || '').toUpperCase()}\nArea: ${f.town || '-'}\n${f.details ? 'Details: ' + f.details + '\n' : ''}`;
     };
-    const valid = () => {
-      let ok = true;
-      $$('[required]', $('form', wiz)).forEach(x => { const g = x.value.trim() && x.checkValidity(); x.closest('label').classList.toggle('bad', !g); if (!g) ok = false; });
-      return ok;
-    };
+    let tel = ''; // full number, '+353 85 123 4567', set once the form checks out
+    const valid = () => { tel = window.KIELY_CHECK($('form', wiz)) || ''; return !!tel; };
     $('.wwa', wiz).addEventListener('click', e => { e.preventDefault(); if (!valid()) return; window.open(`https://wa.me/${WA}?text=${encodeURIComponent(msg() + '\n(I can send photos of the roof here.)')}`, '_blank', 'noopener'); done(); });
     $('.wmail', wiz).addEventListener('click', async e => {
       e.preventDefault(); if (!valid()) return;
@@ -109,7 +106,7 @@
       try {
         const f = Object.fromEntries(new FormData($('form', wiz)).entries());
         const r = await fetch(F.endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-          body: JSON.stringify({ access_key: F.key, subject, from_name: 'Kiely Roofing website (quote wizard)', service: data.service, property: data.property, when: data.urgency, name: f.name, phone: f.phone, eircode: (f.eircode || '').toUpperCase(), area: f.town, details: f.details, message: msg() }) });
+          body: JSON.stringify({ access_key: F.key, subject, from_name: 'Kiely Roofing website (quote wizard)', service: data.service, property: data.property, when: data.urgency, name: f.name, phone: tel, eircode: (f.eircode || '').toUpperCase(), area: f.town, details: f.details, message: msg() }) });
         const j = await r.json().catch(() => ({}));
         if (!r.ok || j.success === false) throw new Error();
         done(true);

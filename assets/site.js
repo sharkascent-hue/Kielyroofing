@@ -14,6 +14,38 @@
   };
   /* ============================================================ */
   window.KIELY_FORMS = { endpoint: CONFIG.formEndpoint, key: CONFIG.formKey }; // used by the quote wizard too
+  /* Name and phone are a must: block blanks, spaces only and made-up numbers before anything is sent.
+     +353 is fixed in front of the box, so we want the 9 digits after it (85 123 4567). Also accepts
+     085 123 4567 or +353 85 123 4567, and 8-digit Dublin landlines (1 234 5678).
+     Returns the full number to send ('+353 85 123 4567'), or null after showing the problem. Used by the quote wizard too. */
+  window.KIELY_CHECK = form => {
+    const nameEl = form.elements.name, phoneEl = form.elements.phone, err = form.querySelector('.ferr');
+    const req = [...form.querySelectorAll('[required]')];
+    const mark = (el, bad) => { el.classList.toggle('bad', bad); const l = el.closest('label'); if (l) l.classList.toggle('bad', bad); };
+    const nm = nameEl.value.trim().replace(/\s+/g, ' ');
+    let digits = phoneEl.value.replace(/\D/g, '');
+    if (digits.indexOf('00353') === 0) digits = digits.slice(5);
+    else if (digits.indexOf('353') === 0 && digits.length > 10) digits = digits.slice(3);
+    if (digits.charAt(0) === '0') digits = digits.slice(1);
+    const okName = /[A-Za-z\u00C0-\u024F]{2,}/.test(nm);
+    const okPhone = (digits.length === 9 || (digits.length === 8 && digits.charAt(0) === '1')) && !/^(\d)\1+$/.test(digits);
+    const others = req.filter(el => el !== nameEl && el !== phoneEl && !(el.value.trim() && el.checkValidity()));
+    req.forEach(el => mark(el, el === nameEl ? !okName : el === phoneEl ? !okPhone : others.includes(el)));
+    const problem = !okName ? [nameEl, 'Please enter your name.']
+      : !okPhone ? [phoneEl, 'Please enter your 9-digit number after +353, e.g. 85 123 4567.']
+      : others.length ? [others[0], 'Please fill in the highlighted fields.'] : null;
+    if (problem) {
+      if (err) { err.textContent = problem[1]; err.hidden = false; }
+      problem[0].focus();
+      return null;
+    }
+    if (err) err.hidden = true;
+    nameEl.value = nm;
+    const nice = digits.length === 9 ? digits.replace(/^(\d{2})(\d{3})(\d{4})$/, '$1 $2 $3') : digits.replace(/^(\d)(\d{3})(\d{4})$/, '$1 $2 $3');
+    phoneEl.value = nice;
+    return '+353 ' + nice;
+  };
+  document.addEventListener('input', e => { const t = e.target; if (t.classList && t.classList.contains('bad')) { t.classList.remove('bad'); const l = t.closest('label'); if (l) l.classList.remove('bad'); } });
   const html = document.documentElement;
   html.classList.add('js');
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -80,15 +112,11 @@
     const say = (t, ok) => { if (!msg) return; msg.textContent = t; msg.className = 'fmsg ' + (ok ? 'ok' : 'err'); };
     form.addEventListener('submit', async e => {
       e.preventDefault();
-      let bad = null;
-      $$('[required]', form).forEach(f => {
-        const ok = f.value.trim() && f.checkValidity();
-        f.closest('label').classList.toggle('bad', !ok);
-        if (!ok && !bad) bad = f;
-      });
-      if (bad) { say('Please fill in the highlighted fields.'); bad.focus(); return; }
+      const fullPhone = window.KIELY_CHECK(form);
+      if (!fullPhone) { if (msg) msg.className = 'fmsg'; return; }
       if ($('.hp', form) && $('.hp', form).value) return;
       const data = Object.fromEntries(new FormData(form).entries()); delete data.botcheck;
+      data.phone = fullPhone;
       if (data.eircode) data.eircode = data.eircode.toUpperCase();
       const subject = 'Website enquiry: ' + [data.service || 'Roofing quote', data.eircode, data.name || data.phone].filter(Boolean).join(' – ');
       const body = Object.entries(data).filter(([, v]) => v).map(([k, v]) => k.charAt(0).toUpperCase() + k.slice(1) + ': ' + v).join('\n');
