@@ -14,7 +14,7 @@
   };
   /* ============================================================ */
   window.KIELY_FORMS = { endpoint: CONFIG.formEndpoint, key: CONFIG.formKey }; // used by the quote wizard too
-  /* Name and phone are a must: block blanks, spaces only and made-up numbers before anything is sent.
+  /* Name and phone are a must (email is optional but checked if filled in): block blanks, spaces only and made-up numbers before anything is sent.
      +353 is fixed in front of the box, so we want the 9 digits after it (85 123 4567). Also accepts
      085 123 4567 or +353 85 123 4567, and 8-digit Dublin landlines (1 234 5678).
      Returns the full number to send ('+353 85 123 4567'), or null after showing the problem. Used by the quote wizard too. */
@@ -31,9 +31,14 @@
     const okPhone = (digits.length === 9 || (digits.length === 8 && digits.charAt(0) === '1')) && !/^(\d)\1+$/.test(digits);
     const others = req.filter(el => el !== nameEl && el !== phoneEl && !(el.value.trim() && el.checkValidity()));
     req.forEach(el => mark(el, el === nameEl ? !okName : el === phoneEl ? !okPhone : others.includes(el)));
+    /* email is optional: blank is fine, but if typed it must look like an address */
+    const emailEl = form.elements.email, em = emailEl ? emailEl.value.trim() : '';
+    const okEmail = !em || /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(em);
+    if (emailEl) mark(emailEl, !okEmail);
     const problem = !okName ? [nameEl, 'Please enter your name.']
       : !okPhone ? [phoneEl, 'Please enter your 9-digit number after +353, e.g. 85 123 4567.']
-      : others.length ? [others[0], 'Please fill in the highlighted fields.'] : null;
+      : others.length ? [others[0], 'Please fill in the highlighted fields.']
+      : !okEmail ? [emailEl, 'Please check your email address, or leave it blank.'] : null;
     if (problem) {
       if (err) { err.textContent = problem[1]; err.hidden = false; }
       problem[0].focus();
@@ -41,6 +46,7 @@
     }
     if (err) err.hidden = true;
     nameEl.value = nm;
+    if (emailEl) emailEl.value = em;
     const nice = digits.length === 9 ? digits.replace(/^(\d{2})(\d{3})(\d{4})$/, '$1 $2 $3') : digits.replace(/^(\d)(\d{3})(\d{4})$/, '$1 $2 $3');
     phoneEl.value = nice;
     return '+353 ' + nice;
